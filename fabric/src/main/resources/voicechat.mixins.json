@@ -1,0 +1,24 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "compatibilityLevel": "JAVA_8",
+  "package": "de.maxhenkel.voicechat.mixin",
+  "refmap": "voicechat.refmap.json",
+  "mixins": [
+    "CustomPayloadC2SPacketMixin",
+    "CustomPayloadS2CPacketMixin",
+    "ServerPlayNetworkHandlerMixin",
+    "MinecraftServerMixin",
+    "PlayerManagerMixin"
+  ],
+  "client": [
+    "ClientPlayNetworkHandlerMixin",
+    "MinecraftClientMixin",
+    "IntegratedServerMixin",
+    "EntityRendererMixin",
+    "InGameHudMixin",
+    "ListWidgetMixin",
+    "ResourcePackLoaderMixin",
+    "ResourcePackLoaderEntryMixin"
+  ]
+}

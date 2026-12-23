@@ -1,0 +1,34 @@
+# Build outputs and Gradle caches
+**/build/
+**/.gradle/
+**/.loom-cache/
+**/out/
+
+# Compiled artifacts (keep Gradle wrapper JARs)
+*.class
+*.jar
+!**/gradle/wrapper/gradle-wrapper.jar
+
+# IDEs and editors
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.eclipse/
+.settings/
+.classpath
+.project
+
+# Minecraft runtime and logs
+run/
+**/run/
+logs/
+**/logs/
+crash-reports/
+**/crash-reports/
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db

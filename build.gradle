@@ -1,0 +1,75 @@
+plugins {
+    id 'base'
+}
+
+group = 'de.maxhenkel.voicechat'
+version = project.mod_version
+
+def isWindows = System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows')
+
+def configureGradleExec = { Exec task, File projectDir, List<String> gradleArgs ->
+    task.workingDir = projectDir
+    if (isWindows) {
+        task.commandLine(['cmd', '/c', 'gradlew.bat'] + gradleArgs)
+    } else {
+        task.commandLine(['./gradlew'] + gradleArgs)
+    }
+}
+
+def rootLibsDir = layout.buildDirectory.dir('libs')
+
+tasks.register('cleanForge', Exec) {
+    group = 'build'
+    description = 'Cleans the Forge 1.8.9 subproject.'
+    configureGradleExec(delegate, file('forge'), ['clean', '--no-daemon'])
+}
+
+tasks.register('cleanFabric', Exec) {
+    group = 'build'
+    description = 'Cleans the Legacy Fabric 1.8.9 subproject.'
+    configureGradleExec(delegate, file('fabric'), ['clean', '--no-daemon'])
+}
+
+tasks.register('buildForge', Exec) {
+    group = 'build'
+    description = 'Builds the Forge 1.8.9 mod JAR and copies it to build/libs/.'
+    mustRunAfter('cleanForge')
+    configureGradleExec(delegate, file('forge'), ['build', '--no-daemon'])
+    doLast {
+        copy {
+            from('forge/build/libs') {
+                include('voicechat-forge-*.jar')
+                exclude('*-without-deps.jar', '*-non-obfuscated-with-deps.jar')
+            }
+            into(rootLibsDir)
+        }
+    }
+}
+
+tasks.register('buildFabric', Exec) {
+    group = 'build'
+    description = 'Builds the Legacy Fabric 1.8.9 mod JAR and copies it to build/libs/.'
+    mustRunAfter('cleanFabric')
+    configureGradleExec(delegate, file('fabric'), ['build', '--no-daemon'])
+    doLast {
+        copy {
+            from('fabric/build/libs') {
+                include('voicechat-fabric-*.jar')
+                exclude('*-dev-shadow.jar')
+            }
+            into(rootLibsDir)
+        }
+    }
+}
+
+tasks.named('clean') {
+    dependsOn(':api:clean', 'cleanForge', 'cleanFabric')
+}
+
+tasks.named('assemble') {
+    dependsOn(':api:build', 'buildForge', 'buildFabric')
+}
+
+tasks.named('build') {
+    dependsOn(':api:build', 'buildForge', 'buildFabric')
+}

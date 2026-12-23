@@ -1,0 +1,65 @@
+package de.maxhenkel.voicechat.net;
+
+import de.maxhenkel.voicechat.Voicechat;
+import io.netty.buffer.Unpooled;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.ClientPlayNetworkHandler;
+import net.minecraft.entity.player.ServerPlayerEntity;
+import net.minecraft.server.network.ServerPlayNetworkHandler;
+import net.minecraft.util.PacketByteBuf;
+import net.minecraft.network.packet.c2s.play.CustomPayloadC2SPacket;
+import net.minecraft.network.packet.s2c.play.CustomPayloadS2CPacket;
+import net.minecraft.server.MinecraftServer;
+
+public abstract class NetManager {
+
+    public static final String CHANNEL = "vc";
+
+    public Channel<UpdateStatePacket> updateStateChannel;
+    public Channel<PlayerStatePacket> playerStateChannel;
+    public Channel<PlayerStatesPacket> playerStatesChannel;
+    public Channel<RemovePlayerStatePacket> removePlayerStateChannel;
+    public Channel<SecretPacket> secretChannel;
+    public Channel<RequestSecretPacket> requestSecretChannel;
+    public Channel<AddGroupPacket> addGroupChannel;
+    public Channel<RemoveGroupPacket> removeGroupChannel;
+    public Channel<JoinGroupPacket> joinGroupChannel;
+    public Channel<CreateGroupPacket> createGroupChannel;
+    public Channel<LeaveGroupPacket> leaveGroupChannel;
+    public Channel<JoinedGroupPacket> joinedGroupChannel;
+    public Channel<AddCategoryPacket> addCategoryChannel;
+    public Channel<RemoveCategoryPacket> removeCategoryChannel;
+
+    public void init() {
+        updateStateChannel = registerReceiver(UpdateStatePacket.class, false, true);
+        playerStateChannel = registerReceiver(PlayerStatePacket.class, true, false);
+        playerStatesChannel = registerReceiver(PlayerStatesPacket.class, true, false);
+        removePlayerStateChannel = registerReceiver(RemovePlayerStatePacket.class, true, false);
+        secretChannel = registerReceiver(SecretPacket.class, true, false);
+        requestSecretChannel = registerReceiver(RequestSecretPacket.class, false, true);
+        addGroupChannel = registerReceiver(AddGroupPacket.class, true, false);
+        removeGroupChannel = registerReceiver(RemoveGroupPacket.class, true, false);
+        joinGroupChannel = registerReceiver(JoinGroupPacket.class, false, true);
+        createGroupChannel = registerReceiver(CreateGroupPacket.class, false, true);
+        leaveGroupChannel = registerReceiver(LeaveGroupPacket.class, false, true);
+        joinedGroupChannel = registerReceiver(JoinedGroupPacket.class, true, false);
+        addCategoryChannel = registerReceiver(AddCategoryPacket.class, true, false);
+        removeCategoryChannel = registerReceiver(RemoveCategoryPacket.class, true, false);
+    }
+
+    public abstract <T extends Packet<T>> Channel<T> registerReceiver(Class<T> packetType, boolean toClient, boolean toServer);
+
+    public static void sendToClient(ServerPlayerEntity player, Packet<?> packet) {
+        if (!Voicechat.SERVER.isCompatible(player)) {
+            return;
+        }
+        PacketByteBuf buffer = new PacketByteBuf(Unpooled.buffer());
+        packet.toBytes(buffer);
+        player.networkHandler.sendPacket(new CustomPayloadS2CPacket(packet.getIdentifier().toString(), buffer));
+    }
+
+    public interface ServerReceiver<T extends Packet<T>> {
+        void onPacket(MinecraftServer server, ServerPlayerEntity player, ServerPlayNetworkHandler handler, T packet);
+    }
+
+}

@@ -1,0 +1,81 @@
+package de.maxhenkel.voicechat.gui.audiodevice;
+
+import de.maxhenkel.voicechat.Voicechat;
+import de.maxhenkel.voicechat.gui.widgets.ButtonBase;
+import de.maxhenkel.voicechat.gui.widgets.IngameListScreenBase;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.text.Text;
+import net.minecraft.text.TranslatableText;
+
+import org.jetbrains.annotations.Nullable;
+
+public abstract class SelectDeviceScreen extends IngameListScreenBase {
+
+    protected static final Identifier TEXTURE = new Identifier(Voicechat.MODID, "textures/gui/gui_audio_devices.png");
+    protected static final Text BACK = new TranslatableText("message.voicechat.back");
+
+    protected static final int HEADER_SIZE = 16;
+    protected static final int FOOTER_SIZE = 32;
+    protected static final int UNIT_SIZE = 18;
+
+
+    @Nullable
+    protected Screen parent;
+    protected AudioDeviceList deviceList;
+    protected ButtonBase back;
+    protected int units;
+
+    public SelectDeviceScreen(Text title, @Nullable Screen parent) {
+        super(title, 236, 0);
+        this.parent = parent;
+    }
+
+    public abstract Text getEmptyListComponent();
+
+    public abstract AudioDeviceList createAudioDeviceList(int width, int height, int top);
+
+    @Override
+    public void init() {
+        super.init();
+        guiLeft = guiLeft + 2;
+        guiTop = 32;
+        int minUnits = MathHelper.ceil((float) (AudioDeviceList.CELL_HEIGHT + 4) / (float) UNIT_SIZE);
+        units = Math.max(minUnits, (height - HEADER_SIZE - FOOTER_SIZE - guiTop * 2) / UNIT_SIZE);
+        ySize = HEADER_SIZE + units * UNIT_SIZE + FOOTER_SIZE;
+
+        deviceList = createAudioDeviceList(width, units * UNIT_SIZE, guiTop + HEADER_SIZE);
+        setList(deviceList);
+
+        back = new ButtonBase(0, guiLeft + 7, guiTop + ySize - 20 - 7, xSize - 14, 20, BACK) {
+            @Override
+            public void onPress() {
+                client.setScreen(parent);
+            }
+        };
+        addButton(back);
+    }
+
+    @Override
+    public void renderBackground(int mouseX, int mouseY, float delta) {
+        if (isIngame()) {
+            client.getTextureManager().bindTexture(TEXTURE);
+            drawTexture(guiLeft, guiTop, 0, 0, xSize, HEADER_SIZE);
+            for (int i = 0; i < units; i++) {
+                drawTexture(guiLeft, guiTop + HEADER_SIZE + UNIT_SIZE * i, 0, HEADER_SIZE, xSize, UNIT_SIZE);
+            }
+            drawTexture(guiLeft, guiTop + HEADER_SIZE + UNIT_SIZE * units, 0, HEADER_SIZE + UNIT_SIZE, xSize, FOOTER_SIZE);
+            drawTexture(guiLeft + 10, guiTop + HEADER_SIZE + 6 - 2, xSize, 0, 12, 12);
+        }
+    }
+
+    @Override
+    public void renderForeground(int mouseX, int mouseY, float delta) {
+        textRenderer.draw(title.asUnformattedString(), width / 2 - textRenderer.getStringWidth(title.asUnformattedString()) / 2, guiTop + 5, isIngame() ? FONT_COLOR : 0xFFFFFF);
+        if (deviceList == null || deviceList.isEmpty()) {
+            drawCenteredString(textRenderer, getEmptyListComponent().asUnformattedString(), width / 2, guiTop + HEADER_SIZE + (units * UNIT_SIZE) / 2 - textRenderer.fontHeight / 2, -1);
+        }
+    }
+
+}

@@ -1,0 +1,36 @@
+package de.maxhenkel.voicechat.gui.tooltips;
+
+import de.maxhenkel.voicechat.VoicechatClient;
+import de.maxhenkel.voicechat.gui.widgets.ImageButton;
+import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.util.ChatComponentTranslation;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class HideGroupHudTooltipSupplier implements ImageButton.TooltipSupplier {
+
+    public static final ChatComponentTranslation SHOW_GROUP_HUD_ENABLED = new ChatComponentTranslation("message.voicechat.show_group_hud.enabled");
+    public static final ChatComponentTranslation SHOW_GROUP_HUD_DISABLED = new ChatComponentTranslation("message.voicechat.show_group_hud.disabled");
+
+
+    private final GuiScreen screen;
+
+    public HideGroupHudTooltipSupplier(GuiScreen screen) {
+        this.screen = screen;
+    }
+
+    @Override
+    public void onTooltip(ImageButton button, int mouseX, int mouseY) {
+        List<String> tooltip = new ArrayList<>();
+
+        if (VoicechatClient.CLIENT_CONFIG.showGroupHud.get()) {
+            tooltip.add(SHOW_GROUP_HUD_ENABLED.getUnformattedText());
+        } else {
+            tooltip.add(SHOW_GROUP_HUD_DISABLED.getUnformattedText());
+        }
+
+        de.maxhenkel.voicechat.util.LegacyCompat.drawHoveringText(screen, tooltip, mouseX, mouseY);
+    }
+
+}

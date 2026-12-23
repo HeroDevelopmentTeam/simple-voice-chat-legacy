@@ -1,0 +1,219 @@
+package de.maxhenkel.voicechat.voice.server;
+
+import de.maxhenkel.voicechat.BuildConstants;
+import de.maxhenkel.voicechat.Voicechat;
+import de.maxhenkel.voicechat.intercompatibility.CommonCompatibilityManager;
+import de.maxhenkel.voicechat.intercompatibility.CrossSideManager;
+import de.maxhenkel.voicechat.net.NetManager;
+import de.maxhenkel.voicechat.net.PacketRateLimiter;
+import de.maxhenkel.voicechat.net.SecretPacket;
+import de.maxhenkel.voicechat.plugins.PluginManager;
+import de.maxhenkel.voicechat.voice.common.Secret;
+import net.minecraft.entity.player.ServerPlayerEntity;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.*;
+import net.minecraft.text.*;
+import net.minecraft.text.ClickEvent;
+import net.minecraft.text.HoverEvent;
+
+import org.jetbrains.annotations.Nullable;
+import java.util.Map;
+import java.util.Timer;
+import java.util.TimerTask;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+public class ServerVoiceEvents {
+
+    private final Map<UUID, Integer> clientCompatibilities;
+    private final PacketRateLimiter rateLimiter;
+    private Server server;
+
+    public ServerVoiceEvents() {
+        clientCompatibilities = new ConcurrentHashMap<>();
+        rateLimiter = new PacketRateLimiter(Voicechat.SERVER_CONFIG.tcpRateLimit.get());
+        CommonCompatibilityManager.INSTANCE.onServerStarting(this::serverStarting);
+        CommonCompatibilityManager.INSTANCE.onPlayerLoggedIn(this::playerLoggedIn);
+        CommonCompatibilityManager.INSTANCE.onPlayerLoggedOut(this::playerLoggedOut);
+        CommonCompatibilityManager.INSTANCE.onPlayerHide(this::onPlayerHide);
+        CommonCompatibilityManager.INSTANCE.onPlayerShow(this::onPlayerShow);
+        CommonCompatibilityManager.INSTANCE.onServerStopping(this::serverStopping);
+
+        CommonCompatibilityManager.INSTANCE.onServerVoiceChatConnected(this::serverVoiceChatConnected);
+        CommonCompatibilityManager.INSTANCE.onServerVoiceChatDisconnected(this::serverVoiceChatDisconnected);
+        CommonCompatibilityManager.INSTANCE.onPlayerCompatibilityCheckSucceeded(this::playerCompatibilityCheckSucceeded);
+
+        CommonCompatibilityManager.INSTANCE.getNetManager().requestSecretChannel.setServerListener((server, player, handler, packet) -> {
+            Voicechat.LOGGER.info("Received secret request of {} ({})", player.getName(), packet.getCompatibilityVersion());
+            clientCompatibilities.put(player.getUuid(), packet.getCompatibilityVersion());
+            if (packet.getCompatibilityVersion() != Voicechat.COMPATIBILITY_VERSION) {
+                Voicechat.LOGGER.warn("Connected client {} has incompatible voice chat version (server={}, client={})", player.getName().asUnformattedString(), Voicechat.COMPATIBILITY_VERSION, packet.getCompatibilityVersion());
+                player.sendMessage(getIncompatibleMessage(packet.getCompatibilityVersion()));
+            } else {
+                initializePlayerConnection(player);
+            }
+        });
+    }
+
+    public Text getIncompatibleMessage(int clientCompatibilityVersion) {
+        if (clientCompatibilityVersion <= 6) {
+            return new LiteralText(String.format(Voicechat.TRANSLATIONS.voicechatNotCompatibleMessage.get(), BuildConstants.MOD_COMPATIBLE_VERSION, CommonCompatibilityManager.INSTANCE.getModName()));
+        } else {
+            return new TranslatableText("message.voicechat.incompatible_version",
+                    new LiteralText(BuildConstants.MOD_COMPATIBLE_VERSION).setStyle((new Style()).setFormatting(Formatting.BOLD)),
+                    new LiteralText(CommonCompatibilityManager.INSTANCE.getModName()).setStyle((new Style()).setFormatting(Formatting.BOLD)));
+        }
+    }
+
+    public boolean isCompatible(ServerPlayerEntity player) {
+        return isCompatible(player.getUuid());
+    }
+
+    public boolean isCompatible(UUID playerUuid) {
+        return clientCompatibilities.getOrDefault(playerUuid, -1) == Voicechat.COMPATIBILITY_VERSION;
+    }
+
+    public void serverStarting(MinecraftServer mcServer) {
+        if (server != null) {
+            server.close();
+            server = null;
+        }
+
+        if (!CrossSideManager.get().shouldRunVoiceChatServer(mcServer)) {
+            Voicechat.LOGGER.info("Disabling voice chat in singleplayer");
+            return;
+        }
+
+        try {
+            server = new Server(mcServer);
+            server.start();
+            PluginManager.instance().onServerStarted();
+        } catch (Exception e) {
+            Voicechat.LOGGER.error("Failed to start voice chat server", e);
+        }
+    }
+
+    public void initializePlayerConnection(ServerPlayerEntity player) {
+        if (server == null) {
+            return;
+        }
+        CommonCompatibilityManager.INSTANCE.emitPlayerCompatibilityCheckSucceeded(player);
+
+        Secret secret = server.generateNewSecret(player.getUuid());
+        if (secret == null) {
+            Voicechat.LOGGER.warn("Player already requested secret - ignoring");
+            return;
+        }
+
+        boolean dedicated = CommonCompatibilityManager.INSTANCE.isDedicatedServer();
+        String configuredVoiceHost = dedicated ? Voicechat.SERVER_CONFIG.voiceHost.get() : "";
+        String voiceHost = PluginManager.instance().getVoiceHost(player, configuredVoiceHost);
+        if (!dedicated && !voiceHost.isEmpty()) {
+            Voicechat.LOGGER.warn("A plugin modified voice_host on a non-dedicated server - Ignore this message if this is intended");
+        }
+
+        NetManager.sendToClient(player, new SecretPacket(player, secret, server.getPort(), Voicechat.SERVER_CONFIG, voiceHost));
+        Voicechat.LOGGER.info("Sent secret to {}", player.getName());
+    }
+
+    public void playerLoggedIn(ServerPlayerEntity serverPlayer) {
+        if (server != null) {
+            server.onPlayerLoggedIn(serverPlayer);
+        }
+        if (!Voicechat.SERVER_CONFIG.forceVoiceChat.get()) {
+            return;
+        }
+
+        Timer timer = new Timer(serverPlayer.getGameProfile().getName() + "%s-login-timer", true);
+        timer.schedule(new TimerTask() {
+            @Override
+            public void run() {
+                timer.cancel();
+                timer.purge();
+                if (serverPlayer.server.isStopped()) {
+                    return;
+                }
+                if (!serverPlayer.networkHandler.getConnection().isOpen()) {
+                    return;
+                }
+                if (!isCompatible(serverPlayer)) {
+                    CommonCompatibilityManager.INSTANCE.execute(serverPlayer.server, () -> {
+                        serverPlayer.networkHandler.disconnect((new LiteralText(String.format(
+                                        Voicechat.TRANSLATIONS.forceVoicechatKickMessage.get(),
+                                        CommonCompatibilityManager.INSTANCE.getModName(),
+                                        CommonCompatibilityManager.INSTANCE.getModVersion()
+                                ))).asFormattedString());
+                    });
+                }
+            }
+        }, Voicechat.SERVER_CONFIG.loginTimeout.get());
+    }
+
+    public void playerLoggedOut(ServerPlayerEntity player) {
+        clientCompatibilities.remove(player.getUuid());
+        rateLimiter.onPlayerLoggedOut(player);
+        if (server == null) {
+            return;
+        }
+
+        server.onPlayerLoggedOut(player);
+        Voicechat.LOGGER.info("Disconnecting client {}", player.getName());
+    }
+
+    public void onPlayerHide(ServerPlayerEntity visibilityChangedPlayer, ServerPlayerEntity observingPlayer) {
+        if (server == null) {
+            return;
+        }
+
+        server.onPlayerHide(visibilityChangedPlayer, observingPlayer);
+    }
+
+    public void onPlayerShow(ServerPlayerEntity visibilityChangedPlayer, ServerPlayerEntity observingPlayer) {
+        if (server == null) {
+            return;
+        }
+
+        server.onPlayerShow(visibilityChangedPlayer, observingPlayer);
+    }
+
+    public void serverVoiceChatConnected(ServerPlayerEntity serverPlayer) {
+        if (server == null) {
+            return;
+        }
+
+        server.onPlayerVoicechatConnect(serverPlayer);
+    }
+
+    public void serverVoiceChatDisconnected(UUID uuid) {
+        if (server == null) {
+            return;
+        }
+
+        server.onPlayerVoicechatDisconnect(uuid);
+    }
+
+    public void playerCompatibilityCheckSucceeded(ServerPlayerEntity player) {
+        if (server == null) {
+            return;
+        }
+
+        server.onPlayerCompatibilityCheckSucceeded(player);
+    }
+
+    public PacketRateLimiter getRateLimiter() {
+        return rateLimiter;
+    }
+
+    @Nullable
+    public Server getServer() {
+        return server;
+    }
+
+    public void serverStopping(MinecraftServer mcServer) {
+        if (server != null) {
+            server.close();
+            server = null;
+        }
+    }
+
+}

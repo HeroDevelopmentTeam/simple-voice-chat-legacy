@@ -1,0 +1,107 @@
+plugins {
+    id 'fabric-loom' version "${loom_version}"
+    id 'legacy-looming' version "${legacy_looming_version}"
+    id 'com.gradleup.shadow' version '9.6.1'
+}
+
+group = project.maven_group
+version = project.mod_version
+
+base {
+    archivesName = 'voicechat-fabric'
+}
+
+repositories {
+    mavenCentral()
+    maven { url = 'https://maven.maxhenkel.de/repository/public' }
+}
+
+loom {
+    mixin {
+        useLegacyMixinAp = true
+        defaultRefmapName = 'voicechat.refmap.json'
+    }
+}
+
+legacyLooming { }
+
+def generatedJavaDir = layout.buildDirectory.dir('generated/java')
+
+tasks.register('generateJava', Copy) {
+    def templateProperties = [
+        'compatibility_version' : project.voicechat_compatibility_version,
+        'mod_compatible_version': project.mod_compatible_version,
+        'minecraft_version'     : project.minecraft_version
+    ]
+    inputs.properties(templateProperties)
+    from 'src/template/java'
+    into generatedJavaDir
+    expand templateProperties
+}
+
+sourceSets.main {
+    java {
+        srcDir generatedJavaDir
+    }
+    resources {
+        srcDir '../common-resources'
+    }
+}
+
+configurations {
+    shadowImpl
+    implementation.extendsFrom shadowImpl
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings(legacy.yarn(project.minecraft_version, project.yarn_build))
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.legacyfabric.legacy-fabric-api:legacy-fabric-api:${project.fabric_api_version}"
+    annotationProcessor "net.fabricmc:sponge-mixin:0.15.4+mixin.0.8.7"
+    implementation 'org.jetbrains:annotations:23.0.0'
+
+    shadowImpl project(':api')
+    shadowImpl "de.maxhenkel.configbuilder:configbuilder:${project.configbuilder_version}"
+    shadowImpl "org.concentus:Concentus:${project.concentus_version}"
+    shadowImpl "de.maxhenkel.opus4j:opus4j:${project.opus4j_version}"
+    shadowImpl "de.maxhenkel.rnnoise4j:rnnoise4j:${project.rnnoise4j_version}"
+    shadowImpl "de.maxhenkel.lame4j:lame4j:${project.lame4j_version}"
+    shadowImpl "de.maxhenkel.speex4j:speex4j:${project.speex4j_version}"
+}
+
+processResources {
+    def templateProperties = [
+        'version'    : project.mod_version,
+        'api_version': project(':api').version
+    ]
+    inputs.properties(templateProperties)
+    filesMatching('fabric.mod.json') {
+        expand templateProperties
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    dependsOn tasks.named('generateJava')
+    options.encoding = 'UTF-8'
+    options.release = 8
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
+}
+
+shadowJar {
+    configurations = [project.configurations.shadowImpl]
+    archiveClassifier.set('dev-shadow')
+    relocate 'org.concentus', 'de.maxhenkel.voicechat.concentus'
+    exclude 'META-INF/versions/**'
+    mergeServiceFiles()
+}
+
+remapJar {
+    dependsOn shadowJar
+    inputFile.set(shadowJar.archiveFile)
+    archiveClassifier.set('')
+}

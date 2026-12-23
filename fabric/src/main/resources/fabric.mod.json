@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "voicechat",
+  "version": "${version}",
+  "name": "Simple Voice Chat",
+  "description": "A working voice chat in Minecraft!",
+  "authors": [
+    "Max Henkel"
+  ],
+  "contact": {
+    "homepage": "https://modrepo.de/minecraft/voicechat/overview",
+    "sources": "https://github.com/henkelmax/simple-voice-chat"
+  },
+  "license": "All Rights Reserved",
+  "icon": "icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "de.maxhenkel.voicechat.FabricVoicechatMod"
+    ],
+    "client": [
+      "de.maxhenkel.voicechat.FabricVoicechatClientMod"
+    ]
+  },
+  "mixins": [
+    "voicechat.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.14.21",
+    "minecraft": "1.8.9",
+    "java": ">=8"
+  }
+}

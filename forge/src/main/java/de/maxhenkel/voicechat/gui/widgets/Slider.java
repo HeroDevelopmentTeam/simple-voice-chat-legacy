@@ -1,0 +1,70 @@
+package de.maxhenkel.voicechat.gui.widgets;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.util.MathHelper;
+
+public abstract class Slider extends ButtonBase {
+
+    protected double value;
+    private boolean dragging;
+
+    public Slider(int buttonId, int x, int y, int width, int height, double value) {
+        super(buttonId, x, y, width, height, "");
+        this.value = value;
+    }
+
+    @Override
+    public void onPress() {
+
+    }
+
+    @Override
+    protected int getHoverState(boolean mouseOver) {
+        return 0;
+    }
+
+    @Override
+    protected void mouseDragged(Minecraft mc, int mouseX, int mouseY) {
+        if (!visible) {
+            return;
+        }
+        if (dragging) {
+            updateSliderValue(mouseX, mouseY);
+        }
+
+        renderSlider(mc);
+    }
+
+    protected void renderSlider(Minecraft mc) {
+        mc.getTextureManager().bindTexture(buttonTextures);
+        GlStateManager.color(1F, 1F, 1F, 1F);
+        drawTexturedModalRect(xPosition + (int) (value * (float) (width - 8)), yPosition, 0, 66, 4, 20);
+        drawTexturedModalRect(xPosition + (int) (value * (float) (width - 8)) + 4, yPosition, 196, 66, 4, 20);
+    }
+
+    @Override
+    public boolean mousePressed(Minecraft mc, int mouseX, int mouseY) {
+        if (super.mousePressed(mc, mouseX, mouseY)) {
+            updateSliderValue(mouseX, mouseY);
+            this.dragging = true;
+            return true;
+        } else {
+            return false;
+        }
+    }
+
+    private void updateSliderValue(int mouseX, int mouseY) {
+        value = (double) (mouseX - (xPosition + 4)) / (double) (width - 8);
+        value = MathHelper.clamp_double(value, 0D, 1D);
+        updateMessage();
+    }
+
+    @Override
+    public void mouseReleased(int mouseX, int mouseY) {
+        this.dragging = false;
+    }
+
+    protected abstract void updateMessage();
+
+}
